@@ -45,7 +45,7 @@ function renderEvent(event, provider) {
   const node=document.createElement('div');node.className='event';
   const title=document.createElement('h4');
   const decision=provider==='replay'?'回放步骤':'模型决策';
-  const label={created:'创建独立工作副本',baseline:'复现原始测试失败',model:`${decision} · 第 ${event.turn} 轮`,tool:toolNames[event.name]||event.name,grade:'执行独立评分',paused:'保存检查点',error:'执行中断',stopped:'重复状态达到阈值，停止调用'};
+  const label={created:'创建独立工作副本',baseline:'复现原始测试失败',model:`${decision} · 第 ${event.turn} 轮`,tool:toolNames[event.name]||event.name,grade:'执行独立评分',paused:'保存检查点',error:'执行中断',stopped:'停止调用，冻结补丁评分'};
   title.textContent=label[event.kind] || event.kind;
   const time=document.createElement('time');time.textContent=new Date(event.time).toLocaleTimeString('zh-CN',{hour12:false,timeZone:'Asia/Shanghai'});time.title='北京时间';title.append(time);node.append(title);
   const p=document.createElement('p');

@@ -42,6 +42,8 @@ work/runs/<run_id>/
 
 七个工具：`list_files`、`read_file`、`search_code`、`replace_text`、`write_test`、`run_tests`、`restore_checkpoint`。原始测试与模型新增测试分层执行；原始测试通过后保存仅源码的检查点，恢复不删除自增测试。状态规则见[反馈协议](FEEDBACK_V03.md)。
 
+v0.4可选`layered_stop_v1`复用同样的测试分层：有源码改动且实际原始测试通过后，程序持久化停止决定，取消同批剩余工具，再独立评分。自增断言冲突保留待复核，独立失败仍为failed；中断恢复先处理停止决定，再考虑创建provider，避免继续调用或执行已取消的修改。默认仍用`layered_v1`。规则、调用取舍与实际Docker回归见[停止协议](STOPPING_V04.md)。
+
 `replace_text` 只允许修改已有的 `project/*.py`，旧文本必须精确匹配一次。原始测试、说明及文件集合受到哈希校验保护。Agent 可以新增 `tests/test_agent_*.py`，不能删除原测试或把断言改成通过。
 
 ## 检查点与恢复

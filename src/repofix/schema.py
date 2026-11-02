@@ -4,7 +4,8 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-FeedbackPolicy = Literal["legacy_all", "layered_v1"]
+FeedbackPolicy = Literal["legacy_all", "layered_v1", "layered_stop_v1"]
+LAYERED_POLICIES = {"layered_v1", "layered_stop_v1"}
 TERMINAL_STATUSES = {
     "verified",
     "failed",

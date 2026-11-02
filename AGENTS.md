@@ -12,4 +12,5 @@
 - 三个`holdout_*`合成任务曾在首次模型调用前冻结并完成18次三组对照；现在已经暴露，后续作为开发／回归任务，不能继续称为未触及保留集。CLI的`list --include-holdout`显式展示，强制Docker。冻结协议、任务、脚本及原始结果不得回写；新改动另建协议。操作见`docs/PROSPECTIVE_COMPARISON.md`。
 - 没有经过真实 Docker 隔离验证前，禁止开放任意仓库上传、任意 shell 和依赖安装。
 - 真实模型、离线回放、工程测试及评分结果分别记录；不编造提升和生产部署结果。
+- v0.4的`layered_stop_v1`为显式可选协议，默认仍为`layered_v1`。原始测试通过只触发停止，不代表verified；自增冲突保留，独立失败为failed。不得用固定回放调用次数声称真实token节约。新协议及复现见`docs/STOPPING_V04.md`，旧实验不回写。
 - 运行 pytest 和 Ruff，并将真实验证更新到 PROJECT_CONTEXT.md。

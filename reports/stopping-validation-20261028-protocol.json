@@ -1,0 +1,62 @@
+{
+  "schema_version": "repofix.stopping-engineering.v1",
+  "created_at": "2026-10-28T06:09:14+00:00",
+  "code_sha256": "46e22e568065696f11cd510d59860ef981b534d937ca30919783300fcc702e55",
+  "script_sha256": "12221660d972c1a935b9679942d225b23482749ad2f07162aad8a37203dd9933",
+  "case_sha256": "ae839cbb4aa0f89b5faebd2c137d2dc70d280f8d2ce5584de6c58b4633ca9b9e",
+  "execution_image": "sha256:12316debbfb86890f6b2d825820612741ba527ad5a44e3902759141d572bfe8f",
+  "limits": {
+    "max_turns": 12,
+    "max_tool_calls": 40,
+    "max_output_tokens": 1800,
+    "max_observed_tokens": 60000,
+    "max_context_chars": 65000,
+    "max_seconds": 240,
+    "max_repeated_test_states": 3
+  },
+  "expected_status_and_provider_calls": {
+    "clean_pass": {
+      "layered_v1": [
+        "verified",
+        6
+      ],
+      "layered_stop_v1": [
+        "verified",
+        5
+      ]
+    },
+    "generated_conflict": {
+      "layered_v1": [
+        "needs_review",
+        5
+      ],
+      "layered_stop_v1": [
+        "needs_review",
+        3
+      ]
+    },
+    "visible_only": {
+      "layered_v1": [
+        "failed",
+        3
+      ],
+      "layered_stop_v1": [
+        "failed",
+        2
+      ]
+    },
+    "late_mutation": {
+      "layered_v1": [
+        "failed",
+        3
+      ],
+      "layered_stop_v1": [
+        "verified",
+        2
+      ]
+    }
+  },
+  "provider": "replay",
+  "model_calls": 0,
+  "notice": "Scripted development regressions only; no model cost or quality estimate."
+}

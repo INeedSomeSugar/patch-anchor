@@ -16,7 +16,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from .cases import all_cases, public_case
 from .config import Settings
 from .engine import AgentEngine, create_run, public_state
-from .schema import TERMINAL_STATUSES, Limits
+from .schema import TERMINAL_STATUSES, FeedbackPolicy, Limits
 from .storage import RunStore
 
 
@@ -25,6 +25,7 @@ class StartRequest(BaseModel):
     case_id: str
     provider: Literal["replay", "deepseek"] = "replay"
     strategy: Literal["feedback", "single_patch"] = "feedback"
+    feedback_policy: FeedbackPolicy = "layered_v1"
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -42,7 +43,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 (store.directory(state.run_id) / "pause.request").touch()
         executor.shutdown(wait=False, cancel_futures=True)
 
-    app = FastAPI(title="RepoFix", version="0.3.0", lifespan=lifespan)
+    app = FastAPI(title="RepoFix", version="0.4.0", lifespan=lifespan)
     app.add_middleware(
         TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost", "testserver"]
     )
@@ -113,7 +114,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if active >= 3:
             raise HTTPException(429, "local run queue is full")
         try:
-            state = create_run(store, body.case_id, body.provider, body.strategy, Limits())
+            state = create_run(
+                store,
+                body.case_id,
+                body.provider,
+                body.strategy,
+                Limits(),
+                feedback_policy=body.feedback_policy,
+            )
         except ValueError:
             raise HTTPException(400, "unknown case") from None
         schedule(state)

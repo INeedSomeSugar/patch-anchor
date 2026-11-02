@@ -4,6 +4,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictStr, ValidationError
 
 from .feedback import restore_checkpoint, run_layered_tests
 from .runner import run_tests
+from .schema import LAYERED_POLICIES
 from .workspace import PolicyError, Workspace
 
 
@@ -86,7 +87,7 @@ def execute_tool(
 ) -> dict:
     name = call.get("function", {}).get("name")
     types = dict(TOOL_TYPES)
-    if feedback_policy == "layered_v1":
+    if feedback_policy in LAYERED_POLICIES:
         types["restore_checkpoint"] = (RestoreArgs, "")
     if name not in types:
         return {"ok": False, "error": "unknown_tool"}
@@ -99,7 +100,7 @@ def execute_tool(
         if name in {"replace_text", "write_test"}:
             result = getattr(workspace, name)(call["id"], **args)
         elif name == "run_tests":
-            if feedback_policy == "layered_v1":
+            if feedback_policy in LAYERED_POLICIES:
                 result = run_layered_tests(workspace, manifest, test_runner or run_tests, timeout)
             else:
                 result = (test_runner or run_tests)(

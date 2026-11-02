@@ -10,7 +10,7 @@ from .config import Settings
 from .feedback import run_layered_tests
 from .providers import DeepSeekProvider, Provider, ProviderError, ReplayProvider
 from .runner import run_tests
-from .schema import TERMINAL_STATUSES, FeedbackPolicy, Limits, RunState
+from .schema import LAYERED_POLICIES, TERMINAL_STATUSES, FeedbackPolicy, Limits, RunState
 from .storage import RunStore, sha256, utc_now
 from .tools import execute_tool, tool_schemas
 from .workspace import PolicyError, Workspace, content_manifest
@@ -39,6 +39,24 @@ Passing trusted tests yields a source checkpoint_id. restore_checkpoint explicit
 only those source files, retaining all your test hypotheses; run tests again after restoring.
 Repeated testing of the same workspace is bounded. Read/modify with a reason instead of looping.
 """
+
+LAYERED_STOP_PROMPT = """
+This run uses layered_stop_v1. After a source change, the first completed run_tests with
+passing frozen trusted tests ends model interaction and freezes the patch for independent grading.
+If generated tests fail, they are preserved for human specification review, never silently removed.
+Any remaining tool calls in that batch are cancelled. Add useful regression tests before run_tests.
+Passing visible tests is only a stopping signal; independent grading may still reject the patch.
+For this policy, automatic stop replaces the final assistant response before grading.
+"""
+
+
+def source_changed(workspace: Workspace, manifest: dict) -> bool:
+    current = content_manifest(workspace.root)
+    return any(
+        digest != current.get(path)
+        for path, digest in manifest.items()
+        if path.startswith("project/")
+    )
 
 
 def create_run(
@@ -123,7 +141,7 @@ class AgentEngine:
     def _grade(self, state: RunState, workspace: Workspace) -> None:
         workspace.verify_integrity(state.manifest)
         self._save_patch(state, workspace)
-        if state.feedback_policy == "layered_v1":
+        if state.feedback_policy in LAYERED_POLICIES:
             state.final_public = run_layered_tests(
                 workspace, state.manifest, self._test_runner(state)
             )
@@ -136,26 +154,21 @@ class AgentEngine:
             workspace.run_dir / "independent_tests",
             workspace.run_dir / "logs",
         )
-        changed = content_manifest(workspace.root)
-        source_changed = any(
-            value != changed.get(path)
-            for path, value in state.manifest.items()
-            if path.startswith("project/")
-        )
-        state.grade["source_changed"] = source_changed
+        changed_source = source_changed(workspace, state.manifest)
+        state.grade["source_changed"] = changed_source
         state.grade["patch_sha256"] = state.patch_sha256
         state.grade["case_sha256"] = state.case_sha256
-        verified = state.final_public["passed"] and state.grade["passed"] and source_changed
+        verified = state.final_public["passed"] and state.grade["passed"] and changed_source
         state.status = "verified" if verified else "failed"
-        if not verified and state.feedback_policy == "layered_v1":
+        if not verified and state.feedback_policy in LAYERED_POLICIES:
             if (
                 state.final_public["trusted"]["passed"]
                 and state.grade["passed"]
-                and source_changed
+                and changed_source
                 and state.final_public["requires_spec_review"]
             ):
                 state.status = "needs_review"
-            elif state.stop_reason:
+            elif state.stop_reason == "repeated_test_state":
                 state.status = "stalled"
         self.store.event(
             state.run_id,
@@ -165,6 +178,24 @@ class AgentEngine:
             independent=state.grade,
             evidence_type=public_state(state)["evidence_type"],
         )
+
+    def _finish_stopped(self, state: RunState, workspace: Workspace) -> None:
+        self.store.event(
+            state.run_id,
+            "stopped",
+            code=state.stop_reason,
+            cancelled_call_ids=[call["id"] for call in state.pending_calls],
+        )
+        state.pending_calls.clear()
+        state.result_summary = {
+            "trusted_tests_passed": "原始测试通过，停止模型调用并冻结补丁评分。",
+            "generated_test_conflict": "原始测试通过、自增测试冲突，停止调用并保留断言评分。",
+            "repeated_test_state": "同一工作副本重复测试达到阈值，停止调用并冻结补丁评分。",
+        }[state.stop_reason]
+        # Persist the cancellation before grading. Resume must never execute the cancelled batch
+        # or contact the provider after a crash while final tests were running.
+        self.store.save(state)
+        self._grade(state, workspace)
 
     def _budget_reason(self, state: RunState, start: float, prior: float) -> str | None:
         if state.turns >= state.limits.max_turns:
@@ -216,7 +247,9 @@ class AgentEngine:
                             "submit one batch of source edits. Execution feedback after your "
                             "first source mutation will not be returned for another attempt."
                         )
-                    layered = LAYERED_PROMPT if state.feedback_policy == "layered_v1" else ""
+                    layered = LAYERED_PROMPT if state.feedback_policy in LAYERED_POLICIES else ""
+                    if state.feedback_policy == "layered_stop_v1":
+                        layered += LAYERED_STOP_PROMPT
                     state.messages = [
                         {"role": "system", "content": SYSTEM_PROMPT + layered + mode},
                         {
@@ -227,6 +260,9 @@ class AgentEngine:
                         },
                     ]
                     self.store.save(state)
+                if state.stop_reason:
+                    self._finish_stopped(state, workspace)
+                    return state
                 if provider is None:
                     if state.provider == "replay":
                         provider = ReplayProvider(case)
@@ -236,7 +272,7 @@ class AgentEngine:
                         provider = owned_provider
                 state.model = provider.model
                 self.store.save(state)
-                schemas = tool_schemas(layered=state.feedback_policy == "layered_v1")
+                schemas = tool_schemas(layered=state.feedback_policy in LAYERED_POLICIES)
                 while True:
                     # Complete a checkpointed assistant batch before making another model call.
                     while state.pending_calls:
@@ -292,22 +328,26 @@ class AgentEngine:
                                 >= state.limits.max_repeated_test_states
                             ):
                                 state.stop_reason = "repeated_test_state"
+                        if (
+                            state.feedback_policy == "layered_stop_v1"
+                            and state.strategy == "feedback"
+                            and call["function"]["name"] == "run_tests"
+                            and result.get("ok")
+                            and not result.get("reason")
+                            and result.get("trusted", {}).get("passed")
+                            and result["trusted"].get("tests_run", 0) > 0
+                            and source_changed(workspace, state.manifest)
+                        ):
+                            state.stop_reason = (
+                                "generated_test_conflict"
+                                if result["requires_spec_review"]
+                                else "trusted_tests_passed"
+                            )
                         state.elapsed_seconds = round(prior + time.monotonic() - started, 3)
                         self._save_patch(state, workspace)
                         self.store.save(state)
                         if state.stop_reason:
-                            self.store.event(
-                                run_id,
-                                "stopped",
-                                code=state.stop_reason,
-                                cancelled_call_ids=[c["id"] for c in state.pending_calls],
-                            )
-                            # Cancel the rest of this batch before any further source mutation.
-                            state.pending_calls.clear()
-                            state.result_summary = (
-                                "同一工作副本重复测试达到阈值，停止调用并冻结补丁评分。"
-                            )
-                            self._grade(state, workspace)
+                            self._finish_stopped(state, workspace)
                             return state
                     if state.strategy == "single_patch" and workspace.diff():
                         state.result_summary = "单次补丁已提交，执行独立评分。"

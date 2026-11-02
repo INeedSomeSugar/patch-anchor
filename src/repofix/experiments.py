@@ -9,6 +9,7 @@ from collections import Counter
 from dataclasses import replace
 from pathlib import Path
 from statistics import median
+from typing import get_args
 
 from .cases import case_fingerprint, dataset_type, get_case
 from .config import Settings
@@ -62,7 +63,7 @@ class Experiments:
             or provider not in {"deepseek", "replay"}
             or not model
             or runner_kind not in {"local", "docker"}
-            or feedback_policy not in {"legacy_all", "layered_v1"}
+            or feedback_policy not in get_args(FeedbackPolicy)
         ):
             raise ValueError("invalid_experiment_configuration")
         selected = {key: get_case(key) for key in case_ids}

@@ -1,0 +1,152 @@
+{
+  "schema_version": "repofix.local-validation.stopping.v0.4",
+  "created_at": "2026-10-28T06:13:42+00:00",
+  "version": "0.4.0",
+  "passed": true,
+  "code_sha256": "46e22e568065696f11cd510d59860ef981b534d937ca30919783300fcc702e55",
+  "engineering": {
+    "tests": 107,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "commands": [
+    {
+      "command": [
+        ".venv/Scripts/python.exe",
+        "-m",
+        "ruff",
+        "check",
+        "src",
+        "tests",
+        "scripts"
+      ],
+      "exit_code": 0,
+      "output": "All checks passed!"
+    },
+    {
+      "command": [
+        ".venv/Scripts/python.exe",
+        "-m",
+        "ruff",
+        "format",
+        "--check",
+        "src",
+        "tests",
+        "scripts"
+      ],
+      "exit_code": 0,
+      "output": "39 files already formatted"
+    },
+    {
+      "command": [
+        "node",
+        "--check",
+        "src/repofix/static/app.js"
+      ],
+      "exit_code": 0,
+      "output": ""
+    },
+    {
+      "command": [
+        "uv",
+        "--cache-dir",
+        "work/uv-cache",
+        "pip",
+        "check",
+        "--python",
+        ".venv/Scripts/python.exe"
+      ],
+      "exit_code": 0,
+      "output": "Checked 25 packages in 5ms\nAll installed packages are compatible"
+    },
+    {
+      "command": [
+        "git",
+        "diff",
+        "--check"
+      ],
+      "exit_code": 0,
+      "output": ""
+    }
+  ],
+  "docker_scenario_checks": 8,
+  "docker_execution_count": 38,
+  "docker_cleanup_verified": true,
+  "frozen_inputs_unchanged": true,
+  "new_evidence_files_verified": 122,
+  "historical_evidence_files_verified": 265,
+  "source_archive": "reports/code-snapshots/46e22e568065696f11cd510d59860ef981b534d937ca30919783300fcc702e55.zip",
+  "source_archive_sha256": "f062c1729b0dc3e47c4c93c52b5fcb77f18612349cf23c0817a84c8572be0c35",
+  "source_archive_files": 47,
+  "source_manifest": {
+    "pyproject.toml": "c09aa75c476449d33f2e20fe57f7923d2c0bc4bb107ada7c7e747debe7a244a0",
+    "requirements-dev.lock": "4350e872433f3f7befbd9feba0b013a4c43ebff37ebfe951b100e40519696218",
+    "scripts/build_fixtures.py": "949a6c13137a63c102972118ec7b34fa4eaf175d948155d51d0efeb52bac0ca5",
+    "scripts/build_holdout_cases.py": "543c1af118693cc373fb2afa8111f8b5a39e6c822f46477ba0795177e9c624c0",
+    "scripts/build_upstream_cases.py": "7708433a317feb96a9a7acabe568a2bd74423f6cdd479680f6e382831935d9bd",
+    "scripts/compare_feedback.py": "337656aee1c06a1cb666153badc74e14f0cab9511371da5f06cccaa46311c4da",
+    "scripts/export_evidence.py": "409c9592a2bd87bcae009cf7686ccffab6154c3d71e40b9d7262973b9be0d7d8",
+    "scripts/verify_docker_boundaries.py": "b6683b24f459a96d682824d3daa6072982c0d1e2fae7e9d1db8fa71ad0991525",
+    "scripts/verify_evidence.py": "d542a4632179af67c0d4c513db9fee0520f166fc5010121288dbfc3fb7273465",
+    "scripts/verify_feedback.py": "319bef1da553296c026271afcdbbb6819930889544687645992f18606480ab9c",
+    "scripts/verify_holdout_cases.py": "9f06503562081c7fe13b64a1bc515ba9b52d5311f9433b62edd8261380ece889",
+    "scripts/verify_stopping.py": "12221660d972c1a935b9679942d225b23482749ad2f07162aad8a37203dd9933",
+    "scripts/verify_upstream_cases.py": "abe9a80fe639772ce807e954c3f188de36931865fb33c92fea9904024a8d1063",
+    "src/repofix/__init__.py": "8f74c0f3a44948bb6a6a55cc5bcfce300c0950f1d724020acc0ca352088ba4a9",
+    "src/repofix/api.py": "257a01b0bb32f49e21bbbc822ad0ef6f2ff27ce47cedc70e2fa53c9ab5590d1d",
+    "src/repofix/cases.py": "d02575ba2c2e841db16d7c03adf727e666a2faf0b99d0eb63716feab392af218",
+    "src/repofix/cli.py": "59558e52d739cf5190ab1f665554d8a09b725f8016340c43cd24ef83453e3150",
+    "src/repofix/config.py": "307e119057a77e5e115e0fc25885c00dfb4f45fe4cb60bb47110064de69827aa",
+    "src/repofix/docker_runner.py": "c1ff8cce1897347a1ad0706c33969f5dcaa7c0af7ff19cc01b42e6b1d8b738b7",
+    "src/repofix/engine.py": "8227adedd731d8c4caf86614d55f584ba56b21f595cd23d93ffd0863c395ba1a",
+    "src/repofix/evaluation.py": "595a8d7e1850a760fc971f534dce6df04ddad6d7a25ac8a7becfffb0311d7e5c",
+    "src/repofix/experiments.py": "35dfd055dc34bc61c492a7bda87b8088b6987c8aa77cba7ddcf2b87344491ce2",
+    "src/repofix/feedback.py": "4fe5f988bf015027d69db8fcb86721cdb7069e3a2ab8223c0ad6e952b081075a",
+    "src/repofix/fixtures/cases.json": "1371e5c31f977590f5afc76bc74d2c3b2d133f444d42e03c5db8781be0827ad5",
+    "src/repofix/fixtures/holdout.json": "4aea9c64764209ff691e3295b4842dd4855b1afb95139808b2301212631e1dbe",
+    "src/repofix/fixtures/upstream.json": "c81560d2c68c9cb78592b7fb3876d5aff093482a6ae38be02c7f3b4e8ee4e87b",
+    "src/repofix/harness.py": "a7161870f1423dc6864af90fe8b4c376cf6e85871de2cb3d811b7aab5df5724d",
+    "src/repofix/providers.py": "1ed57e245aaaa006e041cbd25e2bf8a06c8fcb8a0927e755d760f21f536a3140",
+    "src/repofix/runner.py": "531ff69b2870b94f3d867f999f2504e16b57a8a01953c79ca0958c4667ffddee",
+    "src/repofix/schema.py": "c1b358e168d3ed9600087c08eab8795e82e24063a2a16d8bc13931bc9deb5712",
+    "src/repofix/static/app.js": "765613e5c0744e8419be53f8a2c94fa78f12879ad2e70cca070732d4afddad2e",
+    "src/repofix/static/index.html": "3ff3db55bd67f19eb06a40d9abc6167e5b511b6dfa3200a2157dbd260cf6af59",
+    "src/repofix/static/style.css": "e1b55333607aeff17ab27c02960f70af8931034ccfe909def6c9a0e2b2182255",
+    "src/repofix/storage.py": "3099f65c6c313bb0f32a7101eed6ba42b687a472758154ff3054df8195d6a6a7",
+    "src/repofix/tools.py": "9fd58ff5a91081b12c6ad1296a60a0b339d674d277a99816861b5c0e1b33227b",
+    "src/repofix/workspace.py": "280cb5ba2f04d6b79a25d6b2899c038535b419165e10cf0d3fd1136c44b0f609",
+    "tests/conftest.py": "c8f18afb01d2b09e2f0292252ede9667d12aae5a93c0abd235690a80aed94aff",
+    "tests/test_api.py": "90635640b34393867634f5528d4a93532b6016871d349f703bc82b86f505e487",
+    "tests/test_docker_experiments.py": "8f3c367dc6a58786895b7b584c03db9889cf1f3bab8d79ff1798d04b949d9f80",
+    "tests/test_feedback_comparison.py": "37952852d23647a818aae0dc4304a26085da996671a611269beb4fa7b8723e6b",
+    "tests/test_layered_feedback.py": "e8e4932a9558e913969639bd2564a7e0b9c4dfe69a96a2725518537ceed76c4e",
+    "tests/test_pipeline.py": "eca6ea1c083f1e818f79eb66bf436df1c6d1bdcc86b820ba20860347681a34bc",
+    "tests/test_provider_runner.py": "186e43f9cb9da35d2b92c33186b7864d79e94a23c02d8b7ab249fd4d02b79037",
+    "tests/test_stopping_feedback.py": "3c95a6cafaf46ff60d942937cabc7245386cf20319c540ff710faf5ce6242f3f",
+    "tests/test_storage.py": "4121bbdfde49a9da1c3e235260455b964b50d07b4686f1ece433afa744a2ecd2",
+    "tests/test_upstream_cases.py": "9be0d639935b46fad4b81666ee22eccfd91a5b7bfecb9bdf59f84a0d4484ce4b",
+    "tests/test_workspace.py": "4fb83ba4f44e5c3e3c7333577288e6f1a6bf01fe8ae83406f990062cdc34c974"
+  },
+  "artifacts_sha256": {
+    "reports/stopping-validation-20261028.json": "e7434e367417cbe558aa456b4302682aeceb9df3091a97680b356a3d6f42df12",
+    "reports/stopping-validation-20261028-protocol.json": "39fac83e66ac851db58039a9975368d24934ec52e0d47fecde8c91304e19d474",
+    "reports/engineering-stopping-20261028.xml": "53c9a7e4bcb57140b9551a0f9440f0f5908d87c6b1243b5fc1b29cb5d9ae66e0",
+    "reports/stopping-validation-20261028-runs.json": "879c48293fd876b10978b186269df6d19345f141331a48a0f88553d814440069",
+    "docs/STOPPING_V04.md": "c9f6a7ae2ae39e6d4b3eceb8c62739e3eea26184b4192e5ca5001bf00d1ac59f"
+  },
+  "credential_scan": {
+    "scope": "Changed and untracked non-ZIP project files; current process key values and private-key headers only",
+    "files_scanned": 147,
+    "matches": 0
+  },
+  "default_feedback_policy": "layered_v1",
+  "optional_feedback_policy": "layered_stop_v1",
+  "real_model_calls": 0,
+  "real_model_token_savings": null,
+  "limitations": [
+    "Scripted development regressions, not model effectiveness",
+    "No new real-model comparison or general benchmark",
+    "HTTP tests ran in the normal host after sandbox TestClient stalled"
+  ]
+}

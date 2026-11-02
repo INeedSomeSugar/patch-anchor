@@ -6,13 +6,14 @@ import os
 import sys
 from datetime import datetime
 from pathlib import Path
+from typing import get_args
 
 from .cases import all_cases, public_case
 from .config import Settings
 from .engine import AgentEngine, create_run, public_state
 from .evaluation import write_report
 from .providers import DeepSeekProvider, ProviderError
-from .schema import Limits
+from .schema import FeedbackPolicy, Limits
 from .storage import RunStore
 
 
@@ -64,7 +65,7 @@ def main(argv=None) -> int:
     experiment.add_argument("--runner", choices=["local", "docker"], default="local")
     for command in (run, evaluate, experiment):
         command.add_argument(
-            "--feedback-policy", choices=["legacy_all", "layered_v1"], default="layered_v1"
+            "--feedback-policy", choices=get_args(FeedbackPolicy), default="layered_v1"
         )
     args = parser.parse_args(argv)
     if args.command == "runner-check":

@@ -1,6 +1,53 @@
 # RepoFix：基于执行反馈的代码修复 Agent
 
+> **一句话定位：** 基于 Function Calling 与测试执行反馈的自主代码修复 Agent——通过 7 类受限工具自主完成“定位 → 补丁 → 验证”，以原始测试哈希锁定与模型不可见的独立隐藏测试防范 Reward Hacking，支持 Docker 沙箱隔离与事务级断点续跑。
+
+![RepoFix 演示（零密钥回放模式：复现失败 → 工具读取与修改源码 → 分层测试通过 → 独立隐藏测试评分与补丁 Diff）](docs/assets/demo.gif)
+
+## 核心亮点
+
+- **7 类受限工具与自主修复闭环：** 模型通过 `list_files`、`read_file`、`search_code`、`replace_text`、`write_test`、`run_tests`、`restore_checkpoint` 自主完成“读取定位 → 精确替换 → 补充测试 → 回滚检查点”；Pydantic 生成工具 Schema，执行层二次校验路径与写权限。
+- **防“改测试刷通过”（Reward Hacking）分层评测：** 锁定原始公开测试路径并逐次核验 SHA-256，将原始公开测试与模型自写回归测试分进程分层执行（`layered_v1`），最终由模型不可见的独立隐藏测试经独立文件通道作终局判定（拒绝伪造 stdout 通过标记）。
+- **真实模型实验与 Token 成本优化（11 任务 / 44 次运行 / 43 次通过）：** 在 **11 个 Python 缺陷任务**（5 个合成开发任务、3 个 `more-itertools` 真实历史 Bug 函数裁剪任务、3 个首次模型运行前冻结的合成任务）上完成 **44 次真实 `deepseek-flash` 对照运行（20 + 6 + 18 次），43 次通过隐藏测试**；在 18 次三组 Docker 对照中发现多轮分层反馈消耗 **205,800 tokens，达单次补丁（36,410 tokens）的 5.65 倍（约 5.6×）** 却无额外通过率提升，并定位到模型自写错误断言导致的无效轮次，据此设计“原始测试通过即提前停止”（`layered_stop_v1`）策略。
+- **Docker 沙箱隔离与幂等事务恢复：** 支持 Docker 隔离执行（禁网、非 root、只读挂载、内存/CPU/PID 限额，通过 10 项本机权限/OOM/超时/清理专项探针）；基于 `tool_call_id` 与文件修改前后 SHA-256 记录修改事务，进程中断后 `resume` 幂等恢复、不会重复写入。
+- **手写循环与 LangGraph StateGraph 对照验证：** 提供 `LangGraph StateGraph` 编排重构版，在两任务 × 两协议的成对回放中与显式循环的终态、补丁 SHA-256、轮数和工具调用次数完全一致；通过 **107 项工程自动化测试**。
+
+## 系统架构
+
+```mermaid
+flowchart LR
+    T["缺陷仓库 + 公开测试"] --> B["创建隔离工作副本\n复现基线测试失败"]
+    B --> L["Agent 决策循环\n(显式循环 / LangGraph StateGraph)"]
+    L -->|7类受限工具| E["读取 / 搜索 / 精确补丁\n写回归测试 / 恢复检查点"]
+    E --> X["修改事务持久化\n(tool_call_id + 前后SHA256)"]
+    X --> R["分层测试反馈 (本地 / Docker沙箱)\n原始测试锁定 + 自增测试分离"]
+    R -->|未通过且未达上限| L
+    R -->|原始测试通过 / 停止触发| G["模型不可见的独立隐藏测试评分"]
+    G --> O["verified / needs_review / failed\n完整轨迹 · 补丁 Diff · 证据包"]
+```
+
+## 快速开始（零密钥 ≤ 4 条命令）
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -e ".[dev]"
+.\.venv\Scripts\python.exe -m repofix.cli serve --port 8011
+# 打开 http://127.0.0.1:8011 默认使用固定脚本回放（无模型调用），也可运行 CLI：python -m repofix.cli run --case csv_records --provider replay
+```
+
+## 文档导航
+
+- **架构、演示与开发约定：** [项目上下文](PROJECT_CONTEXT.md) · [系统架构](docs/ARCHITECTURE.md) · [三分钟演示与面试问答](docs/DEMO_AND_INTERVIEW.md) · [开发约定](AGENTS.md)
+- **对照实验与停止协议：** [三组前瞻 Docker 对照实验（5.65× Token 分析）](docs/PROSPECTIVE_COMPARISON.md) · [v0.4 提前停止协议](docs/STOPPING_V04.md) · [v0.3 分层反馈协议](docs/FEEDBACK_V03.md) · [more-itertools 上游缺陷实验](docs/UPSTREAM_TASKS.md) · [v0.2 重复实验与失败诊断](docs/EVALUATION_V02.md)
+- **沙箱验证与编排迁移：** [Docker 隔离边界验证](docs/DOCKER_VALIDATION.md) · [LangGraph 编排对照](docs/LANGGRAPH_DEMO.md) · [评测协议](docs/EVALUATION.md) · [公开范围说明](docs/PUBLICATION.md)
+
+---
+
 独立的 Python / 大模型应用项目。模型读取一个小型 Python 仓库，选择工具、修改源码、运行测试，依据执行反馈继续修复；最后由模型无法读取的独立测试评分。
+
+2026-10-28新增可选[LangGraph demo](docs/LANGGRAPH_DEMO.md)：StateGraph按轮调度原执行器，保留事务、预算、测试和独立评分。两任务×两协议的四组成对回放中，状态、补丁哈希、轮数和工具次数一致；默认服务仍用原循环。这是框架和控制流程验证，没有新增真实模型修复效果。
+
+v0.4 新增可选 `layered_stop_v1`：有源码改动且原始测试通过后停止模型调用，取消同批剩余工具，再独立评分；自增断言冲突原样保留待复核。107项工程测试通过，实际Docker八条固定轨迹符合预期，38个测试容器清理确认。默认仍为 `layered_v1`；本轮没有新增真实模型调用，实际token收益待验证。使用与证据见[停止协议](docs/STOPPING_V04.md)。
 
 v0.3 增加原始测试／模型新增测试分层、重复状态停止及源码检查点回滚。78项工程测试通过，三个固定场景已在真实Docker中回放验证。操作与状态规则见 [反馈协议](docs/FEEDBACK_V03.md)，历史模型试验保持原样。
 

@@ -4,13 +4,14 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "repofix-agent"
-version = "0.3.0"
+version = "0.4.0"
 description = "An execution-feedback coding agent with inspectable patches and independent grading"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = ["fastapi>=0.115,<1", "uvicorn>=0.30,<1", "httpx>=0.27,<1", "pydantic>=2.9,<3"]
 
 [project.optional-dependencies]
+langgraph = ["langgraph==1.0.2"]
 dev = ["pytest>=8,<10", "ruff>=0.9,<1"]
 
 [project.scripts]
