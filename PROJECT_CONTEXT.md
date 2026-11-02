@@ -1,8 +1,10 @@
 # RepoFix 项目上下文
 
-最后更新：2026-10-28（Asia/Shanghai）。版本：0.4.0（新增可选原始测试通过停止协议）。v0.4为本地工程增量；此前发布与远端核对由工作区发布记录保存。
+最后更新：2026-11-02（Asia/Shanghai）。版本：0.4.0（新增可选原始测试通过停止协议）。v0.4为本地工程增量；此前发布与远端核对由工作区发布记录保存。
 
 ## 当前状态
+
+2026-11-02：首页主标题改为“代码修复工作台”，移除装饰句号；README 按项目用途、表格解析实例、网页操作、结果含义和本机体验重写，技术细节与三批真实模型记录置于后部。重新录制 CSV 固定回放并更新 `docs/assets/demo.gif`、`demo.png`：原始测试由失败到通过、独立检查 4 项通过，实际 6 轮／6 次工具调用，模型调用 0；截图使用独立临时运行目录。静态标题、README 18 条本地链接与四帧 GIF 核对通过；Ruff 通过，pytest 107 项通过、1 项跳过，保留已有 Starlette/httpx 弃用提示。
 
 2026-10-28补充可选LangGraph demo：`graph_demo.py`以StateGraph按模型轮次调用既有AgentEngine，RunStore继续拥有消息、工具事务、预算、停止和独立评分。csv_records／merge_intervals×layered_v1／layered_stop_v1四组成对、八次实际回放均verified，图与显式循环的补丁SHA256、状态、轮数和工具次数一致。完整原工程107项通过；独立已安装LangGraph的demo环境另有2项预算、终态和暂停恢复测试通过。无新增收费模型调用。操作及边界见`docs/LANGGRAPH_DEMO.md`。
 
