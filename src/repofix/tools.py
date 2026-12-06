@@ -56,7 +56,7 @@ TOOL_TYPES = {
 }
 
 
-def tool_schemas(layered: bool = False) -> list[dict]:
+def tool_types(layered: bool = False) -> dict[str, tuple[type[Arguments], str]]:
     types = dict(TOOL_TYPES)
     if layered:
         types["restore_checkpoint"] = (
@@ -64,6 +64,10 @@ def tool_schemas(layered: bool = False) -> list[dict]:
             "Restore source from a public-tested checkpoint; "
             "retain generated tests and run tests again afterwards.",
         )
+    return types
+
+
+def tool_schemas(layered: bool = False) -> list[dict]:
     return [
         {
             "type": "function",
@@ -73,7 +77,7 @@ def tool_schemas(layered: bool = False) -> list[dict]:
                 "parameters": model.model_json_schema(),
             },
         }
-        for name, (model, description) in types.items()
+        for name, (model, description) in tool_types(layered).items()
     ]
 
 
@@ -86,9 +90,7 @@ def execute_tool(
     feedback_policy: str = "legacy_all",
 ) -> dict:
     name = call.get("function", {}).get("name")
-    types = dict(TOOL_TYPES)
-    if feedback_policy in LAYERED_POLICIES:
-        types["restore_checkpoint"] = (RestoreArgs, "")
+    types = tool_types(feedback_policy in LAYERED_POLICIES)
     if name not in types:
         return {"ok": False, "error": "unknown_tool"}
     try:

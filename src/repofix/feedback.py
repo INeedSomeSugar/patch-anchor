@@ -35,6 +35,10 @@ def save_checkpoint(workspace: Workspace) -> str:
     return key
 
 
+def restore_transaction_id(call_id: str, checkpoint_id: str, path: str) -> str:
+    return sha256(json.dumps([call_id, checkpoint_id, path]).encode())
+
+
 def restore_checkpoint(workspace: Workspace, call_id: str, checkpoint_id: str) -> dict:
     if not re.fullmatch(r"[a-f0-9]{32}", checkpoint_id):
         raise PolicyError("invalid checkpoint id")
@@ -55,7 +59,7 @@ def restore_checkpoint(workspace: Workspace, call_id: str, checkpoint_id: str) -
         sources[path] = data.decode("utf-8")
     # Validate every byte before touching the working tree. Each file has a resumable intent.
     for path, source in sources.items():
-        transaction_id = sha256(json.dumps([call_id, checkpoint_id, path]).encode())
+        transaction_id = restore_transaction_id(call_id, checkpoint_id, path)
         transaction = workspace.transactions / f"{transaction_id}.json"
         before = sha256(workspace.resolve(path).read_bytes())
         signature = sha256(json.dumps(["restore_checkpoint", checkpoint_id, path]).encode())

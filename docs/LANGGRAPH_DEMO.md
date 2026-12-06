@@ -24,6 +24,6 @@ demo固定使用内置回放，不读取API Key。测试仍实际执行，独立
 
 2026-10-28在工作区独立demo环境中，`csv_records`、`merge_intervals`分别使用`layered_v1`、`layered_stop_v1`，共四组成对执行、八次实际回放。图与原循环的最终状态、补丁SHA256、模型轮数、工具次数及独立评分一致，全部verified。原始报告在工作区`llm-engineering-demos/reports/langgraph-20261028.json`；这是固定脚本和控制流程证据，没有真实模型修复率或质量提升。
 
-面试中可以说明：小型受限Agent采用显式循环，便于逐条审查事务和测试反馈；LangGraph适合把状态转换和复杂分支显式画出来。此次映射复用安全执行器，避免复制路径保护与评分逻辑。没有观察到这个线性回放流程的质量收益，因此保留可选demo，默认CLI/API仍用原循环。
+设计取舍：小型受限Agent采用显式循环，便于逐条审查事务和测试反馈；LangGraph适合把状态转换和复杂分支显式画出来。此次映射复用安全执行器，避免复制路径保护与评分逻辑。没有观察到这个线性回放流程的质量收益，因此保留可选demo，默认CLI/API仍用原循环。
 
 参考：[StateGraph官方接口](https://reference.langchain.com/python/langgraph/graph/state/StateGraph)。

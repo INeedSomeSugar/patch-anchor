@@ -5,6 +5,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 FeedbackPolicy = Literal["legacy_all", "layered_v1", "layered_stop_v1"]
+AgentKind = Literal["native", "langchain", "langgraph"]
 LAYERED_POLICIES = {"layered_v1", "layered_stop_v1"}
 TERMINAL_STATUSES = {
     "verified",
@@ -13,6 +14,7 @@ TERMINAL_STATUSES = {
     "invalid_task",
     "stalled",
     "needs_review",
+    "recovery_uncertain",
 }
 
 
@@ -27,10 +29,17 @@ class Limits(BaseModel):
     max_repeated_test_states: int = Field(default=3, ge=2, le=10)
 
 
+class ToolIntent(BaseModel):
+    call_id: str
+    request_sha256: str
+    before_manifest: dict[str, str] | None = None
+
+
 class RunState(BaseModel):
     run_id: str
     case_id: str
     provider: Literal["replay", "deepseek"]
+    agent: AgentKind = "native"
     strategy: Literal["feedback", "single_patch"] = "feedback"
     # Old saved runs retain their original semantics when this field is absent.
     feedback_policy: FeedbackPolicy = "legacy_all"
@@ -46,6 +55,11 @@ class RunState(BaseModel):
     limits: Limits = Field(default_factory=Limits)
     turns: int = 0
     tool_calls: int = 0
+    # null 表示旧运行没有记录调用前的派发次数。
+    provider_attempts: int | None = None
+    tool_attempts: dict[str, int] | None = None
+    reused_tool_results: int = 0
+    inflight_tool: ToolIntent | None = None
     messages: list[dict[str, Any]] = Field(default_factory=list)
     pending_calls: list[dict[str, Any]] = Field(default_factory=list)
     usage: list[dict[str, Any]] = Field(default_factory=list)

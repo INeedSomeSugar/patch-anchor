@@ -21,7 +21,7 @@ flowchart LR
 
 程序固定执行权限、原始文件保护、调用次数及时间预算、状态保存和最终评分。模型的自然语言总结不能把任务状态直接改成通过。
 
-初版使用显式 Python agent loop，便于查看每一条模型消息与工具结果；未引入 LangGraph 或多智能体。状态和事务足够小时，显式实现便于调试和面试解释；复杂分支、并行子任务或跨服务调度增加后，再评估编排框架的收益。
+默认 Native 使用显式 Python 循环。CLI 另提供 LangChain 的 `create_agent` 和 LangGraph 的显式 `StateGraph`。三路共用测试、预算和评分逻辑，框架运行使用 `agent.sqlite` 保存节点状态，文件事务继续由工作区执行层核对。见[框架源码学习指南](LangChain与LangGraph源码学习指南.md)。
 
 ## 文件与工具边界
 
@@ -34,6 +34,7 @@ work/runs/<run_id>/
   independent_tests/    # 评分断言，不暴露给模型工具
   transactions/         # 文件修改意图与前后 SHA-256
   run.json              # 消息、待执行工具、预算和状态
+  agent.sqlite          # LangChain / LangGraph 的图检查点
   events.jsonl          # 逐步调用记录
   patch.diff            # 由文件差异实际生成
   summary.md            # 运行摘要

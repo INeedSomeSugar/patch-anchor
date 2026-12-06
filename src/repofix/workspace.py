@@ -170,6 +170,11 @@ class Workspace:
                         return {"matches": matches, "truncated": True}
         return {"matches": matches, "truncated": False}
 
+    def transaction_path(self, call_id: str) -> Path:
+        if not re.fullmatch(r"[A-Za-z0-9_-]{1,160}", call_id):
+            raise PolicyError("invalid tool call id")
+        return self.transactions / f"{call_id}.json"
+
     def _commit(
         self,
         call_id: str,
@@ -178,13 +183,11 @@ class Workspace:
         before_hash: str | None,
         request_sha256: str | None = None,
     ) -> dict:
-        if not re.fullmatch(r"[A-Za-z0-9_-]{1,160}", call_id):
-            raise PolicyError("invalid tool call id")
+        transaction = self.transaction_path(call_id)
         if len(content) > MAX_FILE_CHARS:
             raise PolicyError("file exceeds the exercise size limit")
         check_python(content, is_test=path.startswith("tests/"))
         target = self.resolve(path)
-        transaction = self.transactions / f"{call_id}.json"
         after_hash = sha256(content.encode("utf-8"))
         intent = {
             "path": path,
@@ -204,7 +207,8 @@ class Workspace:
         if current_hash != before_hash:
             raise PolicyError("file changed since this tool transaction began")
         target.parent.mkdir(parents=True, exist_ok=True)
-        temporary = target.with_suffix(".py.tmp")
+        # 暂存文件留在事务目录。进程在原子替换前退出时，工作副本仍可通过完整性检查。
+        temporary = transaction.with_suffix(".source.tmp")
         with temporary.open("w", encoding="utf-8", newline="\n") as handle:
             handle.write(content)
             handle.flush()
@@ -216,7 +220,7 @@ class Workspace:
         if not re.fullmatch(r"project/[A-Za-z0-9_/-]+\.py", path):
             raise PolicyError("only existing project/*.py source files may be edited")
         target = self.resolve(path)
-        transaction = self.transactions / f"{call_id}.json"
+        transaction = self.transaction_path(call_id)
         signature = sha256(json.dumps([path, old, new], ensure_ascii=False).encode("utf-8"))
         if transaction.exists():
             intent = json.loads(transaction.read_text(encoding="utf-8"))
@@ -242,7 +246,7 @@ class Workspace:
         original = self.run_dir / "original" / path
         if original.exists():
             raise PolicyError("original tests are immutable")
-        transaction = self.transactions / f"{call_id}.json"
+        transaction = self.transaction_path(call_id)
         before_hash = sha256(target.read_bytes()) if target.exists() else None
         if transaction.exists():
             before_hash = json.loads(transaction.read_text(encoding="utf-8"))["before_sha256"]

@@ -4,13 +4,14 @@ import json
 import shutil
 import time
 import uuid
+from collections.abc import Callable
 
 from .cases import case_fingerprint, get_case
 from .config import Settings
 from .feedback import run_layered_tests
 from .providers import DeepSeekProvider, Provider, ProviderError, ReplayProvider
 from .runner import run_tests
-from .schema import LAYERED_POLICIES, TERMINAL_STATUSES, FeedbackPolicy, Limits, RunState
+from .schema import LAYERED_POLICIES, TERMINAL_STATUSES, AgentKind, FeedbackPolicy, Limits, RunState
 from .storage import RunStore, sha256, utc_now
 from .tools import execute_tool, tool_schemas
 from .workspace import PolicyError, Workspace, content_manifest
@@ -68,6 +69,7 @@ def create_run(
     runner_kind: str = "local",
     runner_image: str = "python:3.12-slim",
     feedback_policy: FeedbackPolicy = "layered_v1",
+    agent: AgentKind = "native",
 ) -> RunState:
     case = get_case(case_id)
     if isinstance(case["provenance"], dict) and runner_kind != "docker":
@@ -89,6 +91,7 @@ def create_run(
         run_id=run_id,
         case_id=case_id,
         provider=provider,
+        agent=agent,
         strategy=strategy,
         feedback_policy=feedback_policy,
         created_at=utc_now(),
@@ -98,6 +101,8 @@ def create_run(
         runner_image=runner_image,
         manifest=content_manifest(repository),
         case_sha256=case_fingerprint(case),
+        provider_attempts=0,
+        tool_attempts={},
     )
     store.save(state)
     store.event(run_id, "created", case_id=case_id, provider=provider, strategy=strategy)
@@ -105,10 +110,23 @@ def create_run(
 
 
 def public_state(state: RunState) -> dict:
-    result = state.model_dump(exclude={"messages", "pending_calls", "manifest"})
+    result = state.model_dump(exclude={"messages", "pending_calls", "manifest", "inflight_tool"})
+    result["uncertain_tool_call_id"] = (
+        state.inflight_tool.call_id
+        if state.status == "recovery_uncertain" and state.inflight_tool
+        else None
+    )
+    result["model_calls"] = state.provider_attempts if state.provider == "deepseek" else 0
+    result["duplicate_tool_attempts"] = (
+        sum(max(count - 1, 0) for count in state.tool_attempts.values())
+        if state.tool_attempts is not None
+        else None
+    )
     result["observed_tokens"] = state.observed_tokens
-    result["token_accounting_complete"] = bool(state.usage) and all(
-        item.get("total_tokens") is not None for item in state.usage
+    result["token_accounting_complete"] = (
+        bool(state.usage)
+        and state.provider_attempts in {None, len(state.usage)}
+        and all(item.get("total_tokens") is not None for item in state.usage)
     )
     result["evidence_type"] = "real_model" if state.provider == "deepseek" else "scripted_replay"
     return result
@@ -210,7 +228,165 @@ class AgentEngine:
             return "context_limit"
         return None
 
-    def run(self, run_id: str, provider: Provider | None = None, pause_after_turns: int = 0):
+    def _prepare(self, state: RunState, workspace: Workspace, case: dict) -> bool:
+        if state.baseline is not None:
+            return True
+        state.baseline = self._test_runner(state)(
+            workspace.root, workspace.root / "tests", workspace.run_dir / "logs"
+        )
+        self.store.event(state.run_id, "baseline", result=state.baseline)
+        if state.runner_kind == "docker" and not state.baseline["tests_run"]:
+            state.status, state.error_code = "error", state.baseline.get("reason")
+            return False
+        if state.baseline["passed"] or not state.baseline["tests_run"]:
+            state.status, state.error_code = "invalid_task", "baseline_must_fail_tests"
+            return False
+        mode = ""
+        if state.strategy == "single_patch":
+            mode = (
+                "\nSingle-patch baseline: inspect code and baseline failures, then "
+                "submit one batch of source edits. Execution feedback after your "
+                "first source mutation will not be returned for another attempt."
+            )
+        layered = LAYERED_PROMPT if state.feedback_policy in LAYERED_POLICIES else ""
+        if state.feedback_policy == "layered_stop_v1":
+            layered += LAYERED_STOP_PROMPT
+        state.messages = [
+            {"role": "system", "content": SYSTEM_PROMPT + layered + mode},
+            {
+                "role": "user",
+                "content": case["issue"] + "\n\nInitial public tests:\n" + state.baseline["output"],
+            },
+        ]
+        self.store.save(state)
+        return True
+
+    def _execute_pending_tool(
+        self, state: RunState, workspace: Workspace, call: dict, remaining: float
+    ) -> dict:
+        if (
+            state.strategy == "single_patch"
+            and workspace.diff()
+            and call.get("function", {}).get("name") == "run_tests"
+        ):
+            return {"ok": False, "error": "feedback_withheld_in_single_patch"}
+        return execute_tool(
+            workspace,
+            call,
+            state.manifest,
+            timeout=min(12.0, remaining),
+            test_runner=self._test_runner(state),
+            feedback_policy=state.feedback_policy,
+        )
+
+    def _record_tool_attempt(self, state: RunState, call_id: str) -> None:
+        if state.tool_attempts is not None:
+            state.tool_attempts[call_id] = state.tool_attempts.get(call_id, 0) + 1
+            self.store.save(state)
+
+    def _accept_tool_result(
+        self, state: RunState, workspace: Workspace, call: dict, result: dict, elapsed: float
+    ) -> None:
+        name = call["function"]["name"]
+        self.store.event(
+            state.run_id, "tool", name=name, call_id=call["id"], result=result, turn=state.turns
+        )
+        state.messages.append(
+            {
+                "role": "tool",
+                "tool_call_id": call["id"],
+                "content": json.dumps(result, ensure_ascii=False),
+            }
+        )
+        state.pending_calls.pop(0)
+        state.inflight_tool = None
+        state.tool_calls += 1
+        if result.get("checkpoint_id") not in {None, *state.checkpoints}:
+            state.checkpoints.append(result["checkpoint_id"])
+        tested_key = result.get("workspace_sha256")
+        if tested_key and result.get("ok") and not result.get("reason"):
+            state.tested_states[tested_key] = state.tested_states.get(tested_key, 0) + 1
+            if state.tested_states[tested_key] >= state.limits.max_repeated_test_states:
+                state.stop_reason = "repeated_test_state"
+        if (
+            state.feedback_policy == "layered_stop_v1"
+            and state.strategy == "feedback"
+            and name == "run_tests"
+            and result.get("ok")
+            and not result.get("reason")
+            and result.get("trusted", {}).get("passed")
+            and result["trusted"].get("tests_run", 0) > 0
+            and source_changed(workspace, state.manifest)
+        ):
+            state.stop_reason = (
+                "generated_test_conflict"
+                if result["requires_spec_review"]
+                else "trusted_tests_passed"
+            )
+        state.elapsed_seconds = round(elapsed, 3)
+        self._save_patch(state, workspace)
+        self.store.save(state)
+
+    def _complete(
+        self,
+        state: RunState,
+        provider: Provider,
+        messages: list[dict],
+        schemas: list[dict],
+        remaining: float,
+    ) -> dict:
+        if isinstance(provider, DeepSeekProvider):
+            provider.client.timeout = min(self.settings.request_timeout, max(1, remaining))
+        if state.provider_attempts is not None:
+            state.provider_attempts += 1
+            self.store.save(state)
+        return provider.complete(messages, schemas, state.limits.max_output_tokens)
+
+    def _accept_model_reply(self, state: RunState, reply: dict) -> list[dict]:
+        message = reply["message"]
+        state.turns += 1
+        usage = reply.get("usage") or {}
+        state.usage.append(
+            {
+                key: usage.get(key) if isinstance(usage.get(key), int) else None
+                for key in ("prompt_tokens", "completion_tokens", "total_tokens")
+            }
+            | {"elapsed_seconds": reply.get("elapsed_seconds"), "turn": state.turns}
+        )
+        if reply.get("finish_reason") == "length":
+            raise ProviderError("provider_output_truncated")
+        calls = message.get("tool_calls") or []
+        seen = {item.get("tool_call_id") for item in state.messages}
+        for call in calls:
+            if (
+                not isinstance(call, dict)
+                or not isinstance(call.get("id"), str)
+                or (not isinstance(call.get("function"), dict) or call["id"] in seen)
+            ):
+                raise ProviderError("provider_invalid_or_duplicate_tool_call")
+            seen.add(call["id"])
+        state.messages.append(message)
+        state.pending_calls = list(calls)
+        self.store.event(
+            state.run_id,
+            "model",
+            turn=state.turns,
+            model=state.model,
+            tool_names=[call["function"].get("name") for call in calls],
+            content=message.get("content"),
+            usage=state.usage[-1],
+        )
+        self.store.save(state)
+        return calls
+
+    def run(
+        self,
+        run_id: str,
+        provider: Provider | None = None,
+        pause_after_turns: int = 0,
+        *,
+        on_update: Callable[[str], None] | None = None,
+    ) -> RunState:
         with self.store.lock(run_id):
             state = self.store.load(run_id)
             if state.status in TERMINAL_STATUSES:
@@ -220,6 +396,10 @@ class AgentEngine:
                 state.status, state.error_code = "error", "case_changed_since_run_creation"
                 self.store.save(state)
                 return state
+            if state.agent != "native":
+                from .framework import run_framework
+
+                return run_framework(self, state, case, provider, pause_after_turns, on_update)
             workspace = Workspace(self.store.directory(run_id))
             started, prior, start_turn = time.monotonic(), state.elapsed_seconds, state.turns
             owned_provider = None
@@ -227,39 +407,8 @@ class AgentEngine:
                 workspace.verify_integrity(state.manifest)
                 state.status, state.error_code = "running", None
                 self.store.save(state)
-                if state.baseline is None:
-                    state.baseline = self._test_runner(state)(
-                        workspace.root,
-                        workspace.root / "tests",
-                        workspace.run_dir / "logs",
-                    )
-                    self.store.event(run_id, "baseline", result=state.baseline)
-                    if state.runner_kind == "docker" and not state.baseline["tests_run"]:
-                        state.status, state.error_code = "error", state.baseline.get("reason")
-                        return state
-                    if state.baseline["passed"] or not state.baseline["tests_run"]:
-                        state.status, state.error_code = "invalid_task", "baseline_must_fail_tests"
-                        return state
-                    mode = ""
-                    if state.strategy == "single_patch":
-                        mode = (
-                            "\nSingle-patch baseline: inspect code and baseline failures, then "
-                            "submit one batch of source edits. Execution feedback after your "
-                            "first source mutation will not be returned for another attempt."
-                        )
-                    layered = LAYERED_PROMPT if state.feedback_policy in LAYERED_POLICIES else ""
-                    if state.feedback_policy == "layered_stop_v1":
-                        layered += LAYERED_STOP_PROMPT
-                    state.messages = [
-                        {"role": "system", "content": SYSTEM_PROMPT + layered + mode},
-                        {
-                            "role": "user",
-                            "content": case["issue"]
-                            + "\n\nInitial public tests:\n"
-                            + state.baseline["output"],
-                        },
-                    ]
-                    self.store.save(state)
+                if not self._prepare(state, workspace, case):
+                    return state
                 if state.stop_reason:
                     self._finish_stopped(state, workspace)
                     return state
@@ -284,68 +433,11 @@ class AgentEngine:
                             state.status, state.error_code = "budget_exhausted", "tool_call_limit"
                             return state
                         call = state.pending_calls[0]
-                        if (
-                            state.strategy == "single_patch"
-                            and workspace.diff()
-                            and (call.get("function", {}).get("name") == "run_tests")
-                        ):
-                            result = {"ok": False, "error": "feedback_withheld_in_single_patch"}
-                        else:
-                            result = execute_tool(
-                                workspace,
-                                call,
-                                state.manifest,
-                                timeout=min(12.0, remaining),
-                                test_runner=self._test_runner(state),
-                                feedback_policy=state.feedback_policy,
-                            )
-                        self.store.event(
-                            run_id,
-                            "tool",
-                            name=call["function"]["name"],
-                            call_id=call["id"],
-                            result=result,
-                            turn=state.turns,
+                        self._record_tool_attempt(state, call["id"])
+                        result = self._execute_pending_tool(state, workspace, call, remaining)
+                        self._accept_tool_result(
+                            state, workspace, call, result, prior + time.monotonic() - started
                         )
-                        state.messages.append(
-                            {
-                                "role": "tool",
-                                "tool_call_id": call["id"],
-                                "content": json.dumps(result, ensure_ascii=False),
-                            }
-                        )
-                        state.pending_calls.pop(0)
-                        state.tool_calls += 1
-                        if result.get("checkpoint_id") not in {None, *state.checkpoints}:
-                            state.checkpoints.append(result["checkpoint_id"])
-                        tested_key = result.get("workspace_sha256")
-                        if tested_key and result.get("ok") and not result.get("reason"):
-                            state.tested_states[tested_key] = (
-                                state.tested_states.get(tested_key, 0) + 1
-                            )
-                            if (
-                                state.tested_states[tested_key]
-                                >= state.limits.max_repeated_test_states
-                            ):
-                                state.stop_reason = "repeated_test_state"
-                        if (
-                            state.feedback_policy == "layered_stop_v1"
-                            and state.strategy == "feedback"
-                            and call["function"]["name"] == "run_tests"
-                            and result.get("ok")
-                            and not result.get("reason")
-                            and result.get("trusted", {}).get("passed")
-                            and result["trusted"].get("tests_run", 0) > 0
-                            and source_changed(workspace, state.manifest)
-                        ):
-                            state.stop_reason = (
-                                "generated_test_conflict"
-                                if result["requires_spec_review"]
-                                else "trusted_tests_passed"
-                            )
-                        state.elapsed_seconds = round(prior + time.monotonic() - started, 3)
-                        self._save_patch(state, workspace)
-                        self.store.save(state)
                         if state.stop_reason:
                             self._finish_stopped(state, workspace)
                             return state
@@ -367,49 +459,9 @@ class AgentEngine:
                         state.status, state.error_code = "budget_exhausted", reason
                         return state
                     remaining = state.limits.max_seconds - (prior + time.monotonic() - started)
-                    if isinstance(provider, DeepSeekProvider):
-                        provider.client.timeout = min(
-                            self.settings.request_timeout, max(1, remaining)
-                        )
-                    reply = provider.complete(
-                        state.messages, schemas, state.limits.max_output_tokens
-                    )
-                    message = reply["message"]
-                    state.turns += 1
-                    usage = reply.get("usage") or {}
-                    state.usage.append(
-                        {
-                            key: usage.get(key) if isinstance(usage.get(key), int) else None
-                            for key in ("prompt_tokens", "completion_tokens", "total_tokens")
-                        }
-                        | {"elapsed_seconds": reply.get("elapsed_seconds"), "turn": state.turns}
-                    )
-                    if reply.get("finish_reason") == "length":
-                        raise ProviderError("provider_output_truncated")
-                    calls = message.get("tool_calls") or []
-                    seen = {item.get("tool_call_id") for item in state.messages}
-                    for call in calls:
-                        if (
-                            not isinstance(call, dict)
-                            or not isinstance(call.get("id"), str)
-                            or (not isinstance(call.get("function"), dict) or call["id"] in seen)
-                        ):
-                            raise ProviderError("provider_invalid_or_duplicate_tool_call")
-                        seen.add(call["id"])
-                    state.messages.append(message)
-                    state.pending_calls = list(calls)
-                    self.store.event(
-                        run_id,
-                        "model",
-                        turn=state.turns,
-                        model=state.model,
-                        tool_names=[call["function"].get("name") for call in calls],
-                        content=message.get("content"),
-                        usage=state.usage[-1],
-                    )
-                    self.store.save(state)
-                    if not calls:
-                        state.result_summary = message.get("content") or "模型结束任务。"
+                    reply = self._complete(state, provider, state.messages, schemas, remaining)
+                    if not self._accept_model_reply(state, reply):
+                        state.result_summary = reply["message"].get("content") or "模型结束任务。"
                         self._grade(state, workspace)
                         return state
             except ProviderError as exc:
@@ -437,11 +489,13 @@ class AgentEngine:
             f"- 任务：{state.case_id}",
             f"- 模式：{label}",
             f"- 模型：{state.model}",
+            f"- Agent：{state.agent}",
             f"- 策略：{state.strategy}",
             f"- 反馈协议：{state.feedback_policy}",
             f"- 停止原因：{state.stop_reason or '正常结束或预算/异常状态'}",
             f"- 原始测试通过的源码检查点：{', '.join(state.checkpoints) or '无'}",
             f"- 状态：{state.status}",
+            f"- 错误代码：{state.error_code or '无'}",
             f"- 模型轮数：{state.turns}",
             f"- 工具次数：{state.tool_calls}",
             f"- 耗时：{state.elapsed_seconds} 秒",

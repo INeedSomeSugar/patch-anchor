@@ -43,4 +43,4 @@ cd D:\User\AI\repofix
 .\.venv\Scripts\python.exe scripts/verify_evidence.py --manifest reports/evidence/feedback-v03-final-20261027/MANIFEST.json --report reports/feedback-validation-v03-final-20261027-runs.json
 ```
 
-面试可表述：针对模型自增断言造成的错误反馈，实现测试来源分层、重复状态停止和哈希检查点恢复，并用真实Docker中的固定合成轨迹验证。随后另建冻结协议完成18次真实模型三组对照，三组各6/6通过，分层反馈token约为单次补丁5.65倍，未观察到额外通过收益；详见[协议及结果](PROSPECTIVE_COMPARISON.md)。本节78项测试及固定回放是此前工程快照，不与后续91项完整测试和真实模型结果混算。
+小结：针对模型自增断言造成的错误反馈，实现测试来源分层、重复状态停止和哈希检查点恢复，并用真实Docker中的固定合成轨迹验证。随后另建冻结协议完成18次真实模型三组对照，三组各6/6通过，分层反馈token约为单次补丁5.65倍，未观察到额外通过收益；详见[协议及结果](PROSPECTIVE_COMPARISON.md)。本节78项测试及固定回放是此前工程快照，不与后续91项完整测试和真实模型结果混算。
