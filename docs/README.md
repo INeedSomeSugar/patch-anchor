@@ -1,4 +1,4 @@
-# RepoFix 文档索引
+# PatchAnchor 文档索引
 
 本目录存放架构、协议与验证说明。**原始结果与证据不在这里**：报告在 [`reports/`](../reports/)，单次运行副本在 [`work/runs/`](../work/runs/)。
 

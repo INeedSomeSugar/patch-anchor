@@ -1,8 +1,8 @@
-# RepoFix
+# PatchAnchor
 
 **具备持久化恢复与隔离验证的代码修复 Agent。**
 
-RepoFix 为内置 Python 修复任务创建独立工作副本。模型通过 Tool Calling 读代码、改源码并获取测试反馈。执行器管理权限与预算，结束时用模型不可见的独立测试验证补丁，并保存代码 diff 和执行轨迹。
+PatchAnchor 为内置 Python 修复任务创建独立工作副本。模型通过 Tool Calling 读代码、改源码并获取测试反馈。执行器管理权限与预算，结束时用模型不可见的独立测试验证补丁，并保存代码 diff 和执行轨迹。
 
 ![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-334155?style=flat-square)
 ![LangChain 与 LangGraph](https://img.shields.io/badge/Agent-LangChain%20%2B%20LangGraph-334155?style=flat-square)

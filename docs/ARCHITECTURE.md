@@ -1,6 +1,6 @@
 # 架构与设计取舍
 
-RepoFix 的第一版围绕小型、纯 Python 代码修复任务建立可检查的执行过程。DeepSeek 根据对话选择工具，程序负责参数校验、执行、持久化和评分。
+PatchAnchor 的第一版围绕小型、纯 Python 代码修复任务建立可检查的执行过程。DeepSeek 根据对话选择工具，程序负责参数校验、执行、持久化和评分。
 
 ```mermaid
 flowchart LR

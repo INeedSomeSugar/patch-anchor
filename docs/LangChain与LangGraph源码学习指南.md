@@ -1,6 +1,6 @@
 # LangChain 与 LangGraph 源码学习指南
 
-RepoFix 的三种编排使用同一套内置 Python 修复任务、提示词、工具权限和评分器。模型决定读什么、改什么、何时测试。执行层保护原始文件，记录预算和副作用，并在模型交互结束后执行独立评分。
+PatchAnchor 的三种编排使用同一套内置 Python 修复任务、提示词、工具权限和评分器。模型决定读什么、改什么、何时测试。执行层保护原始文件，记录预算和副作用，并在模型交互结束后执行独立评分。
 
 ## 运行和对照
 
@@ -51,7 +51,7 @@ $run = .\.venv\Scripts\python.exe -m repofix.cli run --case csv_records --agent 
 6. `feedback.run_layered_tests` 分别运行冻结公开测试与 Agent 自增测试。模型可以根据失败内容决定是否读取、追加修复或再次测试。在默认 `layered_v1` 的 CSV 回放中，第六轮返回任务总结。选择 `layered_stop_v1` 时，源代码已变更且原始测试实测通过可触发提前评分。
 7. `_grade` 核对保护文件，导出 `patch.diff`，复跑公开测试，并执行此前未进入模型上下文的独立测试。源码已改且两层验证都通过时为 `verified`。原始测试与独立测试通过而自增断言有冲突时为 `needs_review`。自然语言总结作为运行说明保存，由实际检查结果决定终态。
 
-框架的工具 schema 与 Native 共用 Pydantic 参数定义。调用消息的解析委托给 LangChain，适配器保留既有供应商的 chat-completions 消息格式和原始 schema 描述。已注册工具的参数验证失败会作为 `tool_rejected` 返回，未知工具会得到 `unknown_tool`。无法形成标准工具调用的模型响应以供应商错误结束当前尝试。工具调用 ID 和待执行顺序额外由 RepoFix 校验。
+框架的工具 schema 与 Native 共用 Pydantic 参数定义。调用消息的解析委托给 LangChain，适配器保留既有供应商的 chat-completions 消息格式和原始 schema 描述。已注册工具的参数验证失败会作为 `tool_rejected` 返回，未知工具会得到 `unknown_tool`。无法形成标准工具调用的模型响应以供应商错误结束当前尝试。工具调用 ID 和待执行顺序额外由 PatchAnchor 校验。
 
 ## LangGraph 的节点和条件路由
 
